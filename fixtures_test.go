@@ -1,7 +1,7 @@
 package keyclient_test
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
@@ -109,14 +109,14 @@ func TestFixturesRoundTripKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	var list struct {
-		Keys []struct{ Name, Role, SHA256 string } `json:"keys"`
+		Keys []struct{ Name, Role, SHA512 string } `json:"keys"`
 	}
 	if err := json.Unmarshal(readExample(t, fsys, "keylist/full.json").Value, &list); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte(approved.Key))
+	sum := sha512.Sum512([]byte(approved.Key))
 	first := list.Keys[0]
-	if first.SHA256 != hex.EncodeToString(sum[:]) || first.Name != approved.Name || first.Role != approved.Role {
+	if first.SHA512 != hex.EncodeToString(sum[:]) || first.Name != approved.Name || first.Role != approved.Role {
 		t.Fatalf("first list entry %+v does not match the approved key's hash, name and role", first)
 	}
 	notMod := readExample(t, fsys, "keylist/not-modified.json")

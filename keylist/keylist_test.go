@@ -3,7 +3,7 @@ package keylist_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -42,7 +42,7 @@ func (s *syncBuf) String() string {
 func acceptAll(keylist.Entry) (bool, string) { return true, "" }
 
 func hashOf(key string) string {
-	sum := sha256.Sum256([]byte(key))
+	sum := sha512.Sum512([]byte(key))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -231,7 +231,7 @@ func TestEmptyPresentedNeverPulls(t *testing.T) {
 		t.Fatal("an empty key caused a pull")
 	}
 	// Even a list holding the hash of the empty string must not match it.
-	e.l.Set(keyclienttest.Entry{Name: "empty", Role: "agent", SHA256: hashOf("")})
+	e.l.Set(keyclienttest.Entry{Name: "empty", Role: "agent", SHA512: hashOf("")})
 	if err := s.Pull(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +400,7 @@ func TestRevokedKeyDiesAtTimerTick(t *testing.T) {
 func TestETagAnd304(t *testing.T) {
 	e := newEnv(t)
 	e.l.LoadFixture("full")
-	const etag = `"725d544c16cbd3c19288ac55547e4f2b"` // the fixture's
+	const etag = `"4aa8525194b3bc38fb99969dc51805b3"` // the fixture's
 	s := e.source(e.opts())
 	ctx := context.Background()
 	e.start(s) // the first pull, then the settling pull
@@ -433,7 +433,7 @@ func TestETagAnd304(t *testing.T) {
 
 // TestFailuresKeepLastGoodList is requirement 8.
 func TestFailuresKeepLastGoodList(t *testing.T) {
-	good := `{"keys":[{"name":"x","role":"agent","sha256":"` + strings.Repeat("a", 64) + `"}]}`
+	good := `{"keys":[{"name":"x","role":"agent","sha512":"` + strings.Repeat("a", 128) + `"}]}`
 	cases := []struct {
 		name string
 		o    keyclienttest.Outcome
@@ -441,14 +441,14 @@ func TestFailuresKeepLastGoodList(t *testing.T) {
 		{"bad json", keyclienttest.Status(200, "not json")},
 		{"array not object", keyclienttest.Status(200, "[]")},
 		{"trailing garbage", keyclienttest.Status(200, good+"x")},
-		{"bad name", keyclienttest.Status(200, `{"keys":[{"name":"a b","role":"agent","sha256":"`+strings.Repeat("a", 64)+`"}]}`)},
-		{"empty name", keyclienttest.Status(200, `{"keys":[{"name":"","role":"agent","sha256":"`+strings.Repeat("a", 64)+`"}]}`)},
-		{"bad role", keyclienttest.Status(200, `{"keys":[{"name":"x","role":"a/b","sha256":"`+strings.Repeat("a", 64)+`"}]}`)},
-		{"upper hex", keyclienttest.Status(200, `{"keys":[{"name":"x","role":"agent","sha256":"`+strings.Repeat("A", 64)+`"}]}`)},
-		{"short hash", keyclienttest.Status(200, `{"keys":[{"name":"x","role":"agent","sha256":"abc"}]}`)},
-		{"wrong type", keyclienttest.Status(200, `{"keys":[{"name":1,"role":"agent","sha256":"`+strings.Repeat("a", 64)+`"}]}`)},
+		{"bad name", keyclienttest.Status(200, `{"keys":[{"name":"a b","role":"agent","sha512":"`+strings.Repeat("a", 128)+`"}]}`)},
+		{"empty name", keyclienttest.Status(200, `{"keys":[{"name":"","role":"agent","sha512":"`+strings.Repeat("a", 128)+`"}]}`)},
+		{"bad role", keyclienttest.Status(200, `{"keys":[{"name":"x","role":"a/b","sha512":"`+strings.Repeat("a", 128)+`"}]}`)},
+		{"upper hex", keyclienttest.Status(200, `{"keys":[{"name":"x","role":"agent","sha512":"`+strings.Repeat("A", 128)+`"}]}`)},
+		{"short hash", keyclienttest.Status(200, `{"keys":[{"name":"x","role":"agent","sha512":"abc"}]}`)},
+		{"wrong type", keyclienttest.Status(200, `{"keys":[{"name":1,"role":"agent","sha512":"`+strings.Repeat("a", 128)+`"}]}`)},
 		{"null entry", keyclienttest.Status(200, `{"keys":[null]}`)},
-		{"one bad entry among good", keyclienttest.Status(200, `{"keys":[{"name":"y","role":"agent","sha256":"`+strings.Repeat("b", 64)+`"},{"name":"z","role":"","sha256":"`+strings.Repeat("c", 64)+`"}]}`)},
+		{"one bad entry among good", keyclienttest.Status(200, `{"keys":[{"name":"y","role":"agent","sha512":"`+strings.Repeat("b", 128)+`"},{"name":"z","role":"","sha512":"`+strings.Repeat("c", 128)+`"}]}`)},
 		{"missing keys", keyclienttest.Status(200, `{"entries":[]}`)},
 		{"null keys", keyclienttest.Status(200, `{"keys":null}`)},
 		{"keys not array", keyclienttest.Status(200, `{"keys":{}}`)},
@@ -540,7 +540,7 @@ func TestEmptyListRevokesAll(t *testing.T) {
 
 func TestUnknownMembersAreIgnored(t *testing.T) {
 	e := newEnv(t)
-	e.l.FailWith(keyclienttest.Status(200, `{"version":2,"keys":[{"name":"x","role":"agent","sha256":"`+hashOf("kx")+`","note":"n"}]}`))
+	e.l.FailWith(keyclienttest.Status(200, `{"version":2,"keys":[{"name":"x","role":"agent","sha512":"`+hashOf("kx")+`","note":"n"}]}`))
 	e.secret("kx")
 	s := e.source(e.opts())
 	if err := s.Pull(context.Background()); err != nil {
@@ -603,7 +603,7 @@ func TestCacheMissingAndCorrupt(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(e.cache()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, body := range []string{"garbage", `{"keys":[{"name":"x","role":"agent","sha256":"zz"}]}`, `{}`} {
+	for _, body := range []string{"garbage", `{"keys":[{"name":"x","role":"agent","sha512":"zz"}]}`, `{}`} {
 		if err := os.WriteFile(e.cache(), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -663,13 +663,13 @@ func TestAcceptRepeatsAndLogs(t *testing.T) {
 	}
 	e.secret("pull-token-xyz")
 	e.l.Set(
-		keyclienttest.Entry{Name: "alice@laptop", Role: "agent", SHA256: hashOf("k-alice")},
-		keyclienttest.Entry{Name: "mallory@laptop", Role: "root", SHA256: hashOf("k-mallory")},
-		keyclienttest.Entry{Name: "bob@workstation", Role: "agent", SHA256: hashOf("k-bob")},
-		keyclienttest.Entry{Name: "dup", Role: "agent", SHA256: hashOf("k-dup1")},
-		keyclienttest.Entry{Name: "dup", Role: "full", SHA256: hashOf("k-dup2")},
-		keyclienttest.Entry{Name: "other", Role: "agent", SHA256: hashOf("k-alice")},
-		keyclienttest.Entry{Name: "clash", Role: "agent", SHA256: hashOf("k-same")},
+		keyclienttest.Entry{Name: "alice@laptop", Role: "agent", SHA512: hashOf("k-alice")},
+		keyclienttest.Entry{Name: "mallory@laptop", Role: "root", SHA512: hashOf("k-mallory")},
+		keyclienttest.Entry{Name: "bob@workstation", Role: "agent", SHA512: hashOf("k-bob")},
+		keyclienttest.Entry{Name: "dup", Role: "agent", SHA512: hashOf("k-dup1")},
+		keyclienttest.Entry{Name: "dup", Role: "full", SHA512: hashOf("k-dup2")},
+		keyclienttest.Entry{Name: "other", Role: "agent", SHA512: hashOf("k-alice")},
+		keyclienttest.Entry{Name: "clash", Role: "agent", SHA512: hashOf("k-same")},
 	)
 	var seen []string
 	o := e.opts()
@@ -680,7 +680,7 @@ func TestAcceptRepeatsAndLogs(t *testing.T) {
 			return false, "unknown role " + en.Role
 		case en.Name == "bob@workstation":
 			return false, "name is in the local tokens"
-		case en.SHA256 == hashOf("k-same"):
+		case en.SHA512 == hashOf("k-same"):
 			return false, "key is in the local tokens"
 		}
 		return true, ""
@@ -734,7 +734,7 @@ func TestLogsHoldNoSecretsAcrossFailures(t *testing.T) {
 	os.WriteFile(tokenFile, []byte(tok), 0o600)
 	e.l.FailWith(keyclienttest.Status(500, "boom "+tok+" "+hashOf("key-alice")))
 	errs = append(errs, s.Pull(context.Background()))
-	e.l.FailWith(keyclienttest.Status(200, `{"keys":[{"name":"x","role":"r","sha256":"`+hashOf("key-alice")+`x"}]}`))
+	e.l.FailWith(keyclienttest.Status(200, `{"keys":[{"name":"x","role":"r","sha512":"`+hashOf("key-alice")+`x"}]}`))
 	errs = append(errs, s.Pull(context.Background()))
 	s.LookupOrRefresh(context.Background(), "presented-key-1")
 	for i, err := range errs {

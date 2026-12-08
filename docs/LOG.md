@@ -91,3 +91,16 @@ What changes for a user of the module:
 - `keyclienttest.NewProvider` and `NewList` no longer race with a request from another goroutine or process sent
   right after they return.
 - Commits: the v0.1.2 commits on top of 747d302; tag `v0.1.2`.
+
+## 2026-12-08 — v0.2.0
+
+What changes for a user of the module:
+
+- The key list entry field is `sha512`, the lowercase hexadecimal SHA-512 of the key's bytes (`^[0-9a-f]{128}$`).
+  `keylist.Entry.SHA512` and `keyclienttest.Entry.SHA512` replace `SHA256`. Lookup hashes the presented key with
+  SHA-512. A body that still carries `sha256`, or a 64-hex hash, is a bad body: the consumer keeps the last good
+  list. A cache in the old shape does not parse and is ignored.
+- The list `ETag` is unchanged: a quoted strong validator, opaque to the consumer. The test server still derives
+  one it generates from the SHA-256 of the exact body.
+- The request contract is unchanged.
+- Tag `v0.2.0`.

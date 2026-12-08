@@ -1,5 +1,5 @@
 // Package keylist is the service side of the key-list contract (docs/CONTRACT.md,
-// "Key list"): a [Source] pulls the list of SHA-256 hashes of the personal keys
+// "Key list"): a [Source] pulls the list of SHA-512 hashes of the personal keys
 // a service should accept, and checks presented keys against it.
 //
 // A daemon calls, in order:

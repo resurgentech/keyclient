@@ -2,6 +2,7 @@ package keyclienttest
 
 import (
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -53,7 +54,7 @@ func TestListETagAnd304(t *testing.T) {
 	l := NewList(t)
 	l.Set(Entry{"b", "agent", "h2"}, Entry{"a", "full", "h1"})
 	r := get(t, l, nil)
-	if r.body != `{"keys":[{"name":"a","role":"full","sha256":"h1"},{"name":"b","role":"agent","sha256":"h2"}]}` {
+	if r.body != `{"keys":[{"name":"a","role":"full","sha512":"h1"},{"name":"b","role":"agent","sha512":"h2"}]}` {
 		t.Fatalf("%s", r.body)
 	}
 	etag := r.header.Get("ETag")
@@ -80,15 +81,15 @@ func TestListFixtureVerbatim(t *testing.T) {
 	l := NewList(t)
 	l.LoadFixture("full")
 	r := get(t, l, nil)
-	if r.status != 200 || r.header.Get("ETag") != `"725d544c16cbd3c19288ac55547e4f2b"` {
+	if r.status != 200 || r.header.Get("ETag") != `"4aa8525194b3bc38fb99969dc51805b3"` {
 		t.Fatalf("%d %v", r.status, r.header)
 	}
 	var v struct{ Keys []Entry }
 	if err := json.Unmarshal([]byte(r.body), &v); err != nil || len(v.Keys) != 4 || v.Keys[0].Name != "alice@laptop" ||
-		v.Keys[0].SHA256 != "097628f28c9143508f639c6a239bd2d6f4cc362062345c6cf7f8c1132cb12fd1" {
+		v.Keys[0].SHA512 != "f74570db9e32a0eef8b9efe8356e04a400dccea4f604dee7ad5aad58d2a08f514a874cc1da9245c9f86f2ce0fb578c5cb59925842093c5d9671861fbf13eead3" {
 		t.Fatalf("%v %s", err, r.body)
 	}
-	if n := get(t, l, map[string]string{"If-None-Match": `"725d544c16cbd3c19288ac55547e4f2b"`}); n.status != 304 {
+	if n := get(t, l, map[string]string{"If-None-Match": `"4aa8525194b3bc38fb99969dc51805b3"`}); n.status != 304 {
 		t.Fatal(n.status)
 	}
 	l.LoadFixture("empty")
@@ -100,7 +101,7 @@ func TestListFixtureVerbatim(t *testing.T) {
 	p := NewProvider(t)
 	l.LoadFixture("full")
 	l.Add("alice@laptop", "agent", p.Key())
-	if r := get(t, l, nil); !strings.Contains(r.body, "097628f28c9143508f639c6a239bd2d6f4cc362062345c6cf7f8c1132cb12fd1") {
+	if r := get(t, l, nil); !strings.Contains(r.body, "f74570db9e32a0eef8b9efe8356e04a400dccea4f604dee7ad5aad58d2a08f514a874cc1da9245c9f86f2ce0fb578c5cb59925842093c5d9671861fbf13eead3") {
 		t.Fatal(r.body)
 	}
 }
@@ -114,7 +115,7 @@ func TestListAddHashesAndReplaces(t *testing.T) {
 	if err := json.Unmarshal([]byte(get(t, l, nil).body), &v); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte("key-three"))
+	sum := sha512.Sum512([]byte("key-three"))
 	if len(v.Keys) != 2 || v.Keys[0].Name != "amy" || v.Keys[1] != (Entry{"zed", "full", hex.EncodeToString(sum[:])}) {
 		t.Fatalf("%+v", v.Keys)
 	}

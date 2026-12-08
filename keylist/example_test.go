@@ -2,7 +2,7 @@ package keylist_test
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +16,7 @@ import (
 // listServer is a minimal provider: it serves a list of one key, to a puller
 // that presents the pull token.
 func listServer(pullToken, name, role, key string) *httptest.Server {
-	body := fmt.Sprintf(`{"keys":[{"name":%q,"role":%q,"sha256":"%x"}]}`, name, role, sha256.Sum256([]byte(key)))
+	body := fmt.Sprintf(`{"keys":[{"name":%q,"role":%q,"sha512":"%x"}]}`, name, role, sha512.Sum512([]byte(key)))
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+pullToken {
 			http.Error(w, `{"error":"unauthorized","message":"no"}`, http.StatusUnauthorized)
@@ -45,7 +45,7 @@ func Example() {
 	ownNames := map[string]bool{"operator": true}
 	ownHashes := map[string]bool{}
 	for tok := range own {
-		ownHashes[fmt.Sprintf("%x", sha256.Sum256([]byte(tok)))] = true
+		ownHashes[fmt.Sprintf("%x", sha512.Sum512([]byte(tok)))] = true
 	}
 
 	src, err := keylist.New(keylist.Options{
@@ -58,7 +58,7 @@ func Example() {
 		RefreshOnMiss: keylist.DefaultRefreshOnMiss,
 		// Unknown roles and clashes with the daemon's own tokens are refused.
 		Accept: keylist.AcceptRoles([]string{"agent", "full"}, func(e keylist.Entry) bool {
-			return ownNames[e.Name] || ownHashes[e.SHA256]
+			return ownNames[e.Name] || ownHashes[e.SHA512]
 		}),
 	})
 	if err != nil {

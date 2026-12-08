@@ -104,7 +104,7 @@ func TestStartDoesNotLoadCacheOverPulledList(t *testing.T) {
 }
 
 func oneKeyList(name, key string) string {
-	return `{"keys":[{"name":"` + name + `","role":"agent","sha256":"` + hashOf(key) + `"}]}`
+	return `{"keys":[{"name":"` + name + `","role":"agent","sha512":"` + hashOf(key) + `"}]}`
 }
 
 func TestCacheFileTrust(t *testing.T) {

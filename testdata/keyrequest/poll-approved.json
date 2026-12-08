@@ -1,6 +1,6 @@
 {
   "summary": "Poll: approved",
-  "description": "Approved. Sent exactly once. The SHA-256 of the key, as lowercase hex, is the first entry of keylist/full.json (097628f2...2fd1).",
+  "description": "Approved. Sent exactly once. The SHA-512 of the key, as lowercase hex, is the first entry of keylist/full.json (f74570db...ead3).",
   "x-status": 200,
   "x-headers": {
     "Content-Type": "application/json",

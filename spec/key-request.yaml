@@ -10,7 +10,7 @@ info:
     - A **service** checks keys on its API. It serves one endpoint of this
       document, the discovery fragment `GET /v1/key-request`.
     - A **provider** takes key requests from tools, lets a person approve
-      them, and serves each service the list of the SHA-256 hashes of its
+      them, and serves each service the list of the SHA-512 hashes of its
       keys. It serves the other three operations.
     - A **tool** needs a key. It calls discovery, files a request, and polls.
 
@@ -349,7 +349,7 @@ paths:
           description: The `ETag` of a list the caller already holds.
           schema:
             type: string
-          example: '"725d544c16cbd3c19288ac55547e4f2b"'
+          example: '"4aa8525194b3bc38fb99969dc51805b3"'
       responses:
         '200':
           description: The current list.
@@ -574,7 +574,7 @@ components:
             $ref: '#/components/schemas/KeyEntry'
     KeyEntry:
       type: object
-      required: [name, role, sha256]
+      required: [name, role, sha512]
       properties:
         name:
           type: string
@@ -584,7 +584,7 @@ components:
           type: string
           pattern: '^[A-Za-z0-9_.-]{1,32}$'
           description: The consumer decides which roles it knows.
-        sha256:
+        sha512:
           type: string
-          pattern: '^[0-9a-f]{64}$'
-          description: Lowercase hexadecimal SHA-256 of the key's bytes.
+          pattern: '^[0-9a-f]{128}$'
+          description: Lowercase hexadecimal SHA-512 of the key's bytes.

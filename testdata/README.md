@@ -49,15 +49,15 @@ The key in `keyrequest/poll-approved.json` is
 
     example-key-0123456789abcdefghijklmnopqrstuvw
 
-Its SHA-256, lowercase hex, is
+Its SHA-512, lowercase hex, is
 
-    097628f28c9143508f639c6a239bd2d6f4cc362062345c6cf7f8c1132cb12fd1
+    f74570db9e32a0eef8b9efe8356e04a400dccea4f604dee7ad5aad58d2a08f514a874cc1da9245c9f86f2ce0fb578c5cb59925842093c5d9671861fbf13eead3
 
-and that value is the `sha256` of the entry `alice@laptop` (role `agent`) in
+and that value is the `sha512` of the entry `alice@laptop` (role `agent`) in
 `keylist/full.json`. A test can store the approved key, serve the list, and
 check that the key is accepted.
 
-    printf '%s' 'example-key-0123456789abcdefghijklmnopqrstuvw' | sha256sum
+    printf '%s' 'example-key-0123456789abcdefghijklmnopqrstuvw' | sha512sum
 
 ## Files
 

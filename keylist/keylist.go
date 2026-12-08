@@ -3,7 +3,7 @@ package keylist
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -106,7 +106,7 @@ type Status struct {
 type Entry struct {
 	Name   string
 	Role   string
-	SHA256 string // lowercase hex
+	SHA512 string // lowercase hex
 }
 
 // Options configures a [Source].
@@ -155,13 +155,13 @@ type Options struct {
 var (
 	namePattern   = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,64}$`)
 	rolePattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,32}$`)
-	sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	sha512Pattern = regexp.MustCompile(`^[0-9a-f]{128}$`)
 )
 
 // held is one live entry: the name and role to return, and the hash to compare.
 type held struct {
 	name, role string
-	sum        [sha256.Size]byte
+	sum        [sha512.Size]byte
 }
 
 // flight is one miss-triggered pull in progress.
@@ -172,7 +172,7 @@ type flight struct{ done chan struct{} }
 // Role is one of roles (exact match) and takenLocally returns false for it. The
 // reasons it gives are "unknown role" and "name or key already in the local
 // token source". takenLocally gets the whole Entry, so it can check the name
-// and the SHA-256; nil means nothing is taken locally.
+// and the SHA-512; nil means nothing is taken locally.
 //
 // The function it returns gives the same answer for the same entry for the life
 // of the Source, as [Options.Accept] requires, provided roles and takenLocally
@@ -388,14 +388,14 @@ func (s *Source) stoppedLocked() bool { return s.baseCtx != nil && s.baseCtx.Err
 // Len is the number of live entries.
 func (s *Source) Len() int { return len(*s.list.Load()) }
 
-// Lookup hashes presented with SHA-256 and compares the hash in constant time
+// Lookup hashes presented with SHA-512 and compares the hash in constant time
 // with every entry's hash, with no early exit. An empty presented never
 // matches.
 func (s *Source) Lookup(presented string) (name, role string, ok bool) {
 	if presented == "" {
 		return "", "", false
 	}
-	sum := sha256.Sum256([]byte(presented))
+	sum := sha512.Sum512([]byte(presented))
 	match := 0
 	var hit *held
 	list := *s.list.Load()
@@ -847,7 +847,7 @@ func parseEntries(dec *json.Decoder) ([]Entry, error) {
 		var e Entry
 		seen := map[string]bool{}
 		for dec.More() {
-			k, err := memberName(dec, seen, "name", "role", "sha256")
+			k, err := memberName(dec, seen, "name", "role", "sha512")
 			if err != nil {
 				return nil, fmt.Errorf("entry %d: %w", i, err)
 			}
@@ -857,8 +857,8 @@ func parseEntries(dec *json.Decoder) ([]Entry, error) {
 				dst = &e.Name
 			case "role":
 				dst = &e.Role
-			case "sha256":
-				dst = &e.SHA256
+			case "sha512":
+				dst = &e.SHA512
 			default:
 				if err := skipValue(dec); err != nil {
 					return nil, err
@@ -880,8 +880,8 @@ func parseEntries(dec *json.Decoder) ([]Entry, error) {
 			return nil, fmt.Errorf("bad body: entry %d: name breaks its pattern", i)
 		case !rolePattern.MatchString(e.Role):
 			return nil, fmt.Errorf("bad body: entry %d: role breaks its pattern", i)
-		case !sha256Pattern.MatchString(e.SHA256):
-			return nil, fmt.Errorf("bad body: entry %d: sha256 breaks its pattern", i)
+		case !sha512Pattern.MatchString(e.SHA512):
+			return nil, fmt.Errorf("bad body: entry %d: sha512 breaks its pattern", i)
 		}
 		out = append(out, e)
 	}
@@ -921,17 +921,17 @@ func (s *Source) build(entries []Entry, logSkips bool) []held {
 			skip(e.Name, "name repeated in the list")
 			continue
 		}
-		if sums[e.SHA256] {
+		if sums[e.SHA512] {
 			skip(e.Name, "key repeated in the list")
 			continue
 		}
-		names[e.Name], sums[e.SHA256] = true, true
+		names[e.Name], sums[e.SHA512] = true, true
 		if ok, reason := s.o.Accept(e); !ok {
 			skip(e.Name, reason)
 			continue
 		}
 		h := held{name: e.Name, role: e.Role}
-		if _, err := hex.Decode(h.sum[:], []byte(e.SHA256)); err != nil {
+		if _, err := hex.Decode(h.sum[:], []byte(e.SHA512)); err != nil {
 			continue // unreachable: the pattern was checked
 		}
 		live = append(live, h)

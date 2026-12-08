@@ -2,7 +2,7 @@ package keylist
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
@@ -131,8 +131,8 @@ func TestLookupComparesEveryEntry(t *testing.T) {
 	l := keyclienttest.NewList(t)
 	var entries []keyclienttest.Entry
 	for i := 0; i < n; i++ {
-		sum := sha256.Sum256([]byte(fmt.Sprintf("key-%02d", i)))
-		entries = append(entries, keyclienttest.Entry{Name: fmt.Sprintf("n%02d", i), Role: "agent", SHA256: hex.EncodeToString(sum[:])})
+		sum := sha512.Sum512([]byte(fmt.Sprintf("key-%02d", i)))
+		entries = append(entries, keyclienttest.Entry{Name: fmt.Sprintf("n%02d", i), Role: "agent", SHA512: hex.EncodeToString(sum[:])})
 	}
 	l.Set(entries...)
 	s := newInternal(t, l, nil)

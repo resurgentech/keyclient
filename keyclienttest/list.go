@@ -2,6 +2,7 @@ package keyclienttest
 
 import (
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -16,7 +17,7 @@ import (
 type Entry struct {
 	Name   string `json:"name"`
 	Role   string `json:"role"`
-	SHA256 string `json:"sha256"`
+	SHA512 string `json:"sha512"`
 }
 
 // ListRequest is one pull the list received.
@@ -80,10 +81,10 @@ func (l *List) Set(entries ...Entry) {
 }
 
 // Add adds an entry, or replaces the one of that name, with the lowercase hex
-// SHA-256 of key.
+// SHA-512 of key.
 func (l *List) Add(name, role, key string) {
-	sum := sha256.Sum256([]byte(key))
-	e := Entry{Name: name, Role: role, SHA256: hex.EncodeToString(sum[:])}
+	sum := sha512.Sum512([]byte(key))
+	e := Entry{Name: name, Role: role, SHA512: hex.EncodeToString(sum[:])}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	next := make([]Entry, 0, len(l.entries)+1)

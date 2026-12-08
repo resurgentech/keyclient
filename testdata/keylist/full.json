@@ -1,32 +1,32 @@
 {
   "summary": "A list of several keys",
-  "description": "The current list: four entries with different roles, sorted by name. The first entry is the SHA-256 of the key in keyrequest/poll-approved.json, so a request-then-pull round trip can be tested. The ETag is a quoted strong validator; a client treats it as opaque.",
+  "description": "The current list: four entries with different roles, sorted by name. The first entry is the SHA-512 of the key in keyrequest/poll-approved.json, so a request-then-pull round trip can be tested. The ETag is a quoted strong validator; a client treats it as opaque.",
   "x-status": 200,
   "x-headers": {
     "Content-Type": "application/json",
-    "ETag": "\"725d544c16cbd3c19288ac55547e4f2b\""
+    "ETag": "\"4aa8525194b3bc38fb99969dc51805b3\""
   },
   "value": {
     "keys": [
       {
         "name": "alice@laptop",
         "role": "agent",
-        "sha256": "097628f28c9143508f639c6a239bd2d6f4cc362062345c6cf7f8c1132cb12fd1"
+        "sha512": "f74570db9e32a0eef8b9efe8356e04a400dccea4f604dee7ad5aad58d2a08f514a874cc1da9245c9f86f2ce0fb578c5cb59925842093c5d9671861fbf13eead3"
       },
       {
         "name": "bob@workstation",
         "role": "full",
-        "sha256": "c87aefa412da65def61d2a0727581de803abf080c33345df16f9131755e4cbc4"
+        "sha512": "a9b67ca1163c71540e117769624ba0f66a0c0911f45535b8ff4d9b76fcc30dcce89976addb052402ff1ebd68ef598736e4070fb8ee6a9d97b9388d97589bad31"
       },
       {
         "name": "carol@desktop",
         "role": "agent",
-        "sha256": "dcb7ad4f18ffc88b6fddbca61140407afe460ab4a527a21e4eacdee183ba5252"
+        "sha512": "37dbb4f34ee08ecfda43f01bc85b31bacfaa941d4ee01a480f22c7fda18aa2de1cea9cef60cd119fe035f0bb6477dbb58e1965766fbc022bad4ba78e3820678a"
       },
       {
         "name": "ci.runner@build-1",
         "role": "submitter",
-        "sha256": "65f5190730f363ec3e1484962586d1f7e5d36a6b4f5988551844cfc99167b7dd"
+        "sha512": "c4bcb8938937c05dab7343ff6fb8806b07c8385e77a03b0ebce256f7ab515e6ac67f791392b8f7f71a0e2be3d1302dccf0d3d8d9315c5f8e76c1476512f9b30b"
       }
     ]
   }

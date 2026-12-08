@@ -93,7 +93,7 @@ func TestWrongContentTypeIsFailure(t *testing.T) {
 				defer mu.Unlock()
 				if good {
 					w.Header().Set("Content-Type", "application/json")
-					fmt.Fprintf(w, `{"keys":[{"name":"alice@laptop","role":"agent","sha256":%q}]}`, hashOf("key-alice"))
+					fmt.Fprintf(w, `{"keys":[{"name":"alice@laptop","role":"agent","sha512":%q}]}`, hashOf("key-alice"))
 					return
 				}
 				w.Header()["Content-Type"] = tc.ctype // nil suppresses sniffing
@@ -124,23 +124,23 @@ func TestWrongContentTypeIsFailure(t *testing.T) {
 // TestStrictBody (probe K6): member names are matched exactly, a repeat is a
 // bad body, trailing data is a bad body, unknown members are skipped whole.
 func TestStrictBody(t *testing.T) {
-	h := strings.Repeat("a", 64)
-	entry := `{"name":"x","role":"agent","sha256":"` + h + `"}`
+	h := strings.Repeat("a", 128)
+	entry := `{"name":"x","role":"agent","sha512":"` + h + `"}`
 	bad := map[string]string{
-		"keys twice":          `{"keys":[` + entry + `],"keys":[]}`,
-		"KEYS beside keys":    `{"keys":[` + entry + `],"KEYS":[]}`,
-		"Keys alone":          `{"Keys":[` + entry + `]}`,
-		"Kelvin sign keys":    "{\"Keys\":[]}",
-		"name twice":          `{"keys":[{"name":"x","name":"y","role":"agent","sha256":"` + h + `"}]}`,
-		"role twice":          `{"keys":[{"name":"x","role":"agent","role":"full","sha256":"` + h + `"}]}`,
-		"NAME":                `{"keys":[{"NAME":"x","role":"agent","sha256":"` + h + `"}]}`,
-		"Role":                `{"keys":[{"name":"x","Role":"agent","sha256":"` + h + `"}]}`,
-		"SHA256 beside sha":   `{"keys":[{"name":"x","role":"agent","sha256":"` + h + `","SHA256":"` + h + `"}]}`,
-		"second object":       `{"keys":[]} {"keys":[]}`,
-		"trailing comma data": `{"keys":[]},`,
-		"escaped repeat":      `{"keys":[],"keys":[]}`,
-		"name not string":     `{"keys":[{"name":{"a":1},"role":"agent","sha256":"` + h + `"}]}`,
-		"unknown then broken": `{"x":[1,2,{"y":[}]}],"keys":[]}`,
+		"keys twice":           `{"keys":[` + entry + `],"keys":[]}`,
+		"KEYS beside keys":     `{"keys":[` + entry + `],"KEYS":[]}`,
+		"Keys alone":           `{"Keys":[` + entry + `]}`,
+		"Kelvin sign keys":     "{\"Keys\":[]}",
+		"name twice":           `{"keys":[{"name":"x","name":"y","role":"agent","sha512":"` + h + `"}]}`,
+		"role twice":           `{"keys":[{"name":"x","role":"agent","role":"full","sha512":"` + h + `"}]}`,
+		"NAME":                 `{"keys":[{"NAME":"x","role":"agent","sha512":"` + h + `"}]}`,
+		"Role":                 `{"keys":[{"name":"x","Role":"agent","sha512":"` + h + `"}]}`,
+		"SHA512 beside sha512": `{"keys":[{"name":"x","role":"agent","sha512":"` + h + `","SHA512":"` + h + `"}]}`,
+		"second object":        `{"keys":[]} {"keys":[]}`,
+		"trailing comma data":  `{"keys":[]},`,
+		"escaped repeat":       `{"keys":[],"keys":[]}`,
+		"name not string":      `{"keys":[{"name":{"a":1},"role":"agent","sha512":"` + h + `"}]}`,
+		"unknown then broken":  `{"x":[1,2,{"y":[}]}],"keys":[]}`,
 	}
 	for name, body := range bad {
 		t.Run("bad/"+name, func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestStrictBody(t *testing.T) {
 	good := map[string]string{
 		"unknown nested member":  `{"meta":{"keys":[1,{"keys":2,"keys":3}],"KEYS":null},"keys":[` + entry + `]}`,
 		"unknown after keys":     `{"keys":[` + entry + `],"next":[[],{}],"n":null}`,
-		"unknown entry member":   `{"keys":[{"name":"x","note":{"a":[1,{"b":2}]},"role":"agent","sha256":"` + h + `"}]}`,
+		"unknown entry member":   `{"keys":[{"name":"x","note":{"a":[1,{"b":2}]},"role":"agent","sha512":"` + h + `"}]}`,
 		"whitespace around":      " \n{ \"keys\" : [ " + entry + " ] }\n ",
 		"escaped member name ok": `{"keys":[` + entry + `]}`,
 	}
@@ -181,19 +181,19 @@ func TestAcceptRolesHelper(t *testing.T) {
 	var asked []keylist.Entry
 	acc := keylist.AcceptRoles([]string{"agent", "full"}, func(e keylist.Entry) bool {
 		asked = append(asked, e)
-		return e.Name == "taken" || e.SHA256 == hashOf("taken-key")
+		return e.Name == "taken" || e.SHA512 == hashOf("taken-key")
 	})
 	cases := []struct {
 		e      keylist.Entry
 		ok     bool
 		reason string
 	}{
-		{keylist.Entry{Name: "a", Role: "agent", SHA256: hashOf("1")}, true, ""},
-		{keylist.Entry{Name: "b", Role: "full", SHA256: hashOf("2")}, true, ""},
-		{keylist.Entry{Name: "c", Role: "Agent", SHA256: hashOf("3")}, false, "unknown role"},
-		{keylist.Entry{Name: "d", Role: "root", SHA256: hashOf("4")}, false, "unknown role"},
-		{keylist.Entry{Name: "taken", Role: "agent", SHA256: hashOf("5")}, false, "name or key already in the local token source"},
-		{keylist.Entry{Name: "e", Role: "agent", SHA256: hashOf("taken-key")}, false, "name or key already in the local token source"},
+		{keylist.Entry{Name: "a", Role: "agent", SHA512: hashOf("1")}, true, ""},
+		{keylist.Entry{Name: "b", Role: "full", SHA512: hashOf("2")}, true, ""},
+		{keylist.Entry{Name: "c", Role: "Agent", SHA512: hashOf("3")}, false, "unknown role"},
+		{keylist.Entry{Name: "d", Role: "root", SHA512: hashOf("4")}, false, "unknown role"},
+		{keylist.Entry{Name: "taken", Role: "agent", SHA512: hashOf("5")}, false, "name or key already in the local token source"},
+		{keylist.Entry{Name: "e", Role: "agent", SHA512: hashOf("taken-key")}, false, "name or key already in the local token source"},
 	}
 	for _, tc := range cases {
 		ok, reason := acc(tc.e)

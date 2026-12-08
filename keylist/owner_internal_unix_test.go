@@ -4,7 +4,7 @@ package keylist
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -20,8 +20,8 @@ func TestK2_CacheOwnerComparedWithEffectiveUID(t *testing.T) {
 	l := keyclienttest.NewList(t)
 	l.FailWith(keyclienttest.Status(500, ""))
 	s := newInternal(t, l, nil)
-	sum := sha256.Sum256([]byte("key-from-cache"))
-	body := fmt.Sprintf(`{"keys":[{"name":"alice@laptop","role":"agent","sha256":%q}]}`, hex.EncodeToString(sum[:]))
+	sum := sha512.Sum512([]byte("key-from-cache"))
+	body := fmt.Sprintf(`{"keys":[{"name":"alice@laptop","role":"agent","sha512":%q}]}`, hex.EncodeToString(sum[:]))
 	if err := os.WriteFile(s.o.CacheFile, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

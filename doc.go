@@ -5,7 +5,7 @@
 //     request in a browser, and the tool stores the key it is given. That is
 //     package [github.com/resurgentech/keyclient/request]: a tool calls
 //     [github.com/resurgentech/keyclient/request.Ensure] when it finds no token.
-//   - A service pulls from the provider the list of the SHA-256 hashes of the
+//   - A service pulls from the provider the list of the SHA-512 hashes of the
 //     keys it should accept, and checks presented keys against it. That is
 //     package [github.com/resurgentech/keyclient/keylist]: a daemon builds a
 //     [github.com/resurgentech/keyclient/keylist.Source], starts it, and

@@ -7,7 +7,7 @@ standard library only, MIT licensed.
 ```
 tool ──GET /v1/key-request──▶ service        (discovery: where to ask)
 tool ──POST request_url, then POST poll_url──▶ provider ◀── a person approves at approve_url
-service ──GET list URL (ETag)──▶ provider    (the {name, role, sha256} list; never a key)
+service ──GET list URL (ETag)──▶ provider    (the {name, role, sha512} list; never a key)
 ```
 
 - The contract: [`docs/CONTRACT.md`](docs/CONTRACT.md) (canonical). OpenAPI: [`spec/key-request.yaml`](spec/key-request.yaml).
@@ -118,7 +118,7 @@ src, err := keylist.New(keylist.Options{
 	RefreshOnMiss: cfg.PersonalKeys.RefreshOnMiss,  // config default keylist.DefaultRefreshOnMiss (5s); 0 turns it off
 	// Required: unknown roles are skipped, and the local token file wins.
 	Accept: keylist.AcceptRoles([]string{"full", "agent"}, func(e keylist.Entry) bool {
-		return ownTokens.HasName(e.Name) || ownTokens.HasHash(e.SHA256)
+		return ownTokens.HasName(e.Name) || ownTokens.HasHash(e.SHA512)
 	}), // must give the same answer for an entry for the life of the Source; a restart applies changes
 	// AllowInsecureHTTP: plain http to a host that is not loopback is refused unless this is set.
 })
@@ -138,7 +138,7 @@ st := src.Status() // Origin (none, cache, provider), ListTime, Age, LastSuccess
 
 What `keylist` guarantees:
 
-- Lookups hash the presented key with SHA-256 and compare it in constant time with every entry, with no early exit.
+- Lookups hash the presented key with SHA-512 and compare it in constant time with every entry, with no early exit.
 - The live list is swapped atomically. A bad body (including duplicate or case-variant member names), a `200` that
   is not `application/json`, a `304` to an unconditional request, a 3xx, 401, 404, 5xx, a network error or a timeout
   keeps the last good list. An empty `200` list revokes every pulled key.

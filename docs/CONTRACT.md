@@ -11,8 +11,8 @@ by row.
 ## Key list
 
 A service can accept personal keys in addition to the tokens it already has. A **key provider** publishes, for the
-service, a list of `{name, role, sha256}`. The service pulls it on a timer and checks each presented key against
-it. The provider never sends a key, only the SHA-256 of one.
+service, a list of `{name, role, sha512}`. The service pulls it on a timer and checks each presented key against
+it. The provider never sends a key, only the SHA-512 of one.
 
 Terms used here and in the next section. A **service** checks keys on its API. A **provider** is the HTTP server
 that serves the list and takes key requests. A **tool** is a client of the service that needs a key. A **consumer**
@@ -43,7 +43,7 @@ The consumer gives each request a timeout (10 seconds is suggested), and reads a
 
 | Status | Meaning | Consumer action |
 |---|---|---|
-| `200` | The current list. Body `{"keys":[{"name","role","sha256"}, ...]}`, content type `application/json`, with an `ETag` header holding a quoted, strong validator that the consumer treats as opaque. | Validate, apply, cache, remember the `ETag`. A `200` whose media type is not `application/json` is a failure. |
+| `200` | The current list. Body `{"keys":[{"name","role","sha512"}, ...]}`, content type `application/json`, with an `ETag` header holding a quoted, strong validator that the consumer treats as opaque. | Validate, apply, cache, remember the `ETag`. A `200` whose media type is not `application/json` is a failure. |
 | `304` | Unchanged since `If-None-Match`. No body. | Do nothing. A `304` to a request that carried no `If-None-Match` is a failure. |
 | `401` | The pull token is missing or wrong. Body `{"error": "<code>", "message": "..."}`. | A failure (below). Log it as an error; this needs an operator. |
 | `404` | The provider has no list for this URL. Same error body. | A failure. It is **not** an empty list and revokes nothing. |
@@ -58,13 +58,13 @@ An empty list, `{"keys": []}`, is a valid `200`. It revokes every pulled key at 
 
 - The body is a JSON object with one required member, `keys`, an array. Unknown members of the object or of an
   entry are ignored, so a later version may add them. The provider sends none in this version.
-- Each entry has `name`, `role` and `sha256`, all strings:
+- Each entry has `name`, `role` and `sha512`, all strings:
   - `name` matches `^[A-Za-z0-9_.@-]{1,64}$`. It identifies the key's owner and machine, for example
     `alice@laptop`.
   - `role` matches `^[A-Za-z0-9_.-]{1,32}$`. The consumer decides which roles it knows.
-  - `sha256` is the lowercase hexadecimal SHA-256 of the key's bytes: `^[0-9a-f]{64}$`.
+  - `sha512` is the lowercase hexadecimal SHA-512 of the key's bytes: `^[0-9a-f]{128}$`.
 - Member names are matched exactly. An object (the body or an entry) that holds the same member name twice, or a
-  member whose name differs from `keys`, `name`, `role` or `sha256` only in letter case, is a bad body.
+  member whose name differs from `keys`, `name`, `role` or `sha512` only in letter case, is a bad body.
 - A body that is not valid JSON of this shape, or holds an entry that breaks these patterns, is a bad body: a
   failure. The consumer cannot tell what was meant, so it keeps the last good list.
 - The provider sorts entries by `name` (byte order) and names are unique in a list, so one set of keys always
@@ -75,10 +75,10 @@ An empty list, `{"keys": []}`, is a valid `200`. It revokes every pulled key at 
 When it applies a good `200` (and when it loads the cache), each entry is accepted or skipped:
 
 - **Unknown role.** An entry whose role the consumer does not know is skipped and logged.
-- **Local tokens win.** An entry whose `name` or `sha256` is already in the consumer's own token source (the
+- **Local tokens win.** An entry whose `name` or `sha512` is already in the consumer's own token source (the
   tokens the service's operator configures directly) is skipped and logged. A pulled list can therefore never
   replace or shadow a local token.
-- **Repeats.** If a `name` or a `sha256` appears twice in one list, the first is kept and the rest are skipped and
+- **Repeats.** If a `name` or a `sha512` appears twice in one list, the first is kept and the rest are skipped and
   logged.
 - The log line gives the name and the reason. **It never gives a hash**, a pull token or a presented key.
 - The consumer's decision for a given entry must stay the same for the life of the consumer: a change to the
@@ -88,8 +88,8 @@ When it applies a good `200` (and when it loads the cache), each entry is accept
 The accepted entries replace the live list in one atomic swap: a request sees the whole old list or the whole new
 one. A key absent from the new list is refused from the swap on.
 
-To check a presented key, the consumer computes its SHA-256 and compares it, in constant time, with every entry's
-`sha256`, with no early exit. A match yields the entry's `name` and `role`.
+To check a presented key, the consumer computes its SHA-512 and compares it, in constant time, with every entry's
+`sha512`, with no early exit. A match yields the entry's `name` and `role`.
 
 ### Cache
 
