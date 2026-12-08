@@ -23,8 +23,8 @@ go get github.com/resurgentech/keyclient@v0.1.0
 
 ## A tool: `request.Ensure`
 
-A tool calls `request.Ensure` only when it finds no token where it reads one today. Everything else about the tool
-stays as it was.
+A tool calls `request.Ensure` when it needs its token. With no `Accept` function, a token already in the file is
+returned and nothing else happens. Set `Accept` when a stored token the service rejects should be replaced.
 
 ```go
 res, err := request.Ensure(ctx, request.Options{
@@ -60,9 +60,18 @@ default:                                    // denied, expired, refused URL, pro
 - **A long-running server** (an MCP server, say) uses `Wait: false` and keeps the `*ErrPending`: it answers each
   call with the notice until `Ready()` reports the key stored, then reads the token as usual. If `Done()` closes
   without the key (`Err()` says why), the next `Ensure` files a new request.
-- A tool that already has a token never makes a request. The service's refresh on miss makes a freshly delivered
-  key work on the first call in the usual case; if the service refuses a key that was just delivered, wait the
-  service's `refresh_on_miss` (5 s by default) and retry once.
+- **A token already stored.** With `Accept` nil, `Ensure` returns it and makes no request. Set `Accept` to ask
+  the service about that token first. `Accept` returns nil when the service accepts it: `Ensure` returns the
+  token, takes no lock and writes nothing. `Accept` returns an error for which `errors.Is(err, request.ErrRejected)`
+  when the service refused the bearer (HTTP 401). `Ensure` then confirms a request can be filed. If it cannot
+  (no provider, a refused URL, discovery failed), it returns that error and leaves the file where it is. If it
+  can, the lock holder moves the file to the same path plus `.refused` and files or resumes a request. The
+  `Result` of the call that stores the new key has `Replaced` set. Any other error from `Accept` is returned
+  as it is and the file stays, so a service that cannot be reached does not discard a token.
+  `request.ProbeBearer` is that check for a route that answers 401 for an unknown bearer and 2xx or 403 for a
+  recognized one (403 is the wrong role). It does not follow redirects. The service's refresh on miss makes a
+  freshly delivered key work on the first call in the usual case; if the service refuses a key that was just
+  delivered, wait the service's `refresh_on_miss` (5 s by default) and retry once.
 - **Status without side effects.** `request.Pending(opts)` reports the open request recorded beside the token file
   for these options (service, code, approval URL, expiry, as a `Notice` marked resumed) without taking the lock,
   polling or changing anything, for a tool's `key status` command. No pending file is `ok == false` with a nil

@@ -16,11 +16,16 @@ import (
 	"github.com/resurgentech/keyclient/internal/atomicfile"
 )
 
-// Ensure returns the tool's token. If TokenPath holds one it is returned and
-// nothing else happens: no lock, no network, no file touched. Otherwise, when
-// a request URL is known, it files a key request (or resumes the one kept in
-// the pending file), calls Notify once and polls; see the package
-// documentation, docs/CONTRACT.md and docs/STATES.md.
+// Ensure returns the tool's token. If TokenPath holds one and Accept is nil,
+// or Accept returns nil, that token is returned and Ensure does nothing else:
+// no lock, no network from Ensure, no file touched. If Accept returns an error
+// for which errors.Is reports ErrRejected, and a request can be filed, the
+// lock holder moves the token file to TokenPath+".refused" and Ensure files or
+// resumes a request as it would with no token. Any other error from Accept is
+// returned and the file stays. Otherwise, when a request URL is known, it
+// files a key request (or resumes the one kept in the pending file), calls
+// Notify once and polls; see the package documentation, docs/CONTRACT.md and
+// docs/STATES.md.
 //
 // With Wait false the returned error is an *[ErrPending] right after filing or
 // resuming, or the result of the one poll of a resumed request that was
@@ -35,8 +40,23 @@ func Ensure(ctx context.Context, o Options) (Result, error) {
 		return Result{}, err
 	}
 	tokenPath := filepath.Clean(o.TokenPath)
-	if tok, err := readToken(tokenPath); err != nil || tok != "" {
-		return Result{Token: tok}, err
+	tok, err := readToken(tokenPath)
+	if err != nil {
+		return Result{}, err
+	}
+	var replace string
+	if tok != "" {
+		if o.Accept == nil {
+			return Result{Token: tok}, nil
+		}
+		aerr := o.Accept(ctx, tok)
+		if aerr == nil {
+			return Result{Token: tok}, nil
+		}
+		if !errors.Is(aerr, ErrRejected) {
+			return Result{}, aerr
+		}
+		replace = tok
 	}
 	pol := policy{insecure: o.AllowInsecureHTTP}
 	switch {
@@ -56,6 +76,7 @@ func Ensure(ctx context.Context, o Options) (Result, error) {
 			fl := &flow{
 				o: o, f: f, tokenPath: tokenPath, pendPath: PendingPath(tokenPath), host: host,
 				serviceURL: strings.TrimRight(o.ServiceURL, "/"), pol: pol, client: o.client(), unit: second,
+				replace: replace,
 			}
 			return fl.own(ctx)
 		}
@@ -80,6 +101,9 @@ type flow struct {
 
 	disc  *discovered // the request URL that discovery gave before the lock, if it ran
 	shown string      // the id of the request whose notice this call has already given
+
+	replace string // the trimmed token Accept rejected; "" unless this flow may move it aside
+	retired bool   // that token was renamed to TokenPath+".refused" under the lock
 }
 
 type discovered struct {
@@ -102,6 +126,9 @@ func (fl *flow) own(ctx context.Context) (res Result, err error) {
 		}
 	}()
 	res, err, handedOff = fl.begin(ctx)
+	if err == nil {
+		res = fl.stamp(res)
+	}
 	returned = true
 	return res, err
 }
@@ -163,7 +190,7 @@ func (fl *flow) behind(ctx context.Context, lk *fileLock) (Result, error, bool) 
 				return
 			}
 			res, err, _ := fl.locked(ctx, lk, true)
-			fl.f.finish(res, err)
+			fl.f.finish(fl.stamp(res), err)
 		}()
 		return Result{}, ep, true
 	}
@@ -193,11 +220,22 @@ func (fl *flow) locked(ctx context.Context, lk *fileLock, background bool) (res 
 	// T-25: temporary files of an interrupted write of this token.
 	atomicfile.RemoveTemps(fl.tokenPath)
 	atomicfile.RemoveTemps(fl.pendPath)
-	if tok, err := readToken(fl.tokenPath); err != nil || tok != "" {
-		if tok != "" {
+	tok, err := readToken(fl.tokenPath)
+	if err != nil {
+		return Result{}, err, false
+	}
+	if tok != "" {
+		if tok == fl.replace {
+			// T-32: the rejected token leaves the path before a request is
+			// filed, and stays off it until the new key is stored. A failure
+			// here leaves the token where it is.
+			if err := fl.retireRejected(background); err != nil {
+				return Result{}, err, false
+			}
+		} else {
 			os.Remove(fl.pendPath) // T-6, T-27: a leftover of a crash
+			return Result{Token: tok}, nil, false
 		}
-		return Result{Token: tok}, err, false
 	}
 	s, n, err := fl.start(ctx, background)
 	if err != nil {
@@ -225,7 +263,7 @@ func (fl *flow) locked(ctx context.Context, lk *fileLock, background bool) (res 
 	go func() {
 		res, err := s.run(ctx)
 		lk.release()
-		fl.f.finish(res, err)
+		fl.f.finish(fl.stamp(res), err)
 	}()
 	return Result{}, ep, true
 }
@@ -318,6 +356,34 @@ func (fl *flow) start(ctx context.Context, background bool) (*session, Notice, e
 		s.save() // as the lock holder, and only while P still holds this request
 	}
 	return s, noticeOf(pf, resumed), nil
+}
+
+// retireRejected moves the rejected token aside when this call will file or
+// resume. An unusable pending file is left alone, and so is the token: nothing
+// can be filed until that file is removed. A background call that can no
+// longer resume the request it reported returns ErrBusy and leaves the token.
+func (fl *flow) retireRejected(background bool) error {
+	pf, state, err := parsePending(fl.pendPath, fl.serviceURL, fl.o.Override, fl.pol, fl.unit)
+	if err != nil {
+		return err
+	}
+	if background && (state != pendingCurrent || pf.RequestID != fl.shown) {
+		return ErrBusy
+	}
+	if err := moveRejected(fl.tokenPath); err != nil {
+		return err
+	}
+	fl.retired = true
+	return nil
+}
+
+// stamp sets Replaced on a key this call obtained after moving a rejected
+// token aside.
+func (fl *flow) stamp(res Result) Result {
+	if fl.retired && res.Token != "" {
+		res.Replaced = true
+	}
+	return res
 }
 
 // noticeOf is the notice of the request in pf.

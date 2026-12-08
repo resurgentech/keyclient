@@ -4,10 +4,17 @@
 // given where it reads its token.
 //
 // A tool calls [Ensure] when it needs its token, with the file it reads the
-// token from. If that file holds a token, Ensure returns it and does nothing
-// else: no network, no request. Only when the file holds none, and a request
-// URL is known (from [Options.Override] or from discovery at
-// [Options.ServiceURL]), does Ensure file a request, call [Options.Notify] once
+// token from. If that file holds a token and [Options.Accept] is nil, Ensure
+// returns it and does nothing else: no network, no request. When Accept is
+// set, Ensure calls it with that token first. Nil means the service accepts
+// it, and Ensure returns it the same way. An error that is [ErrRejected]
+// means the service refused the bearer: once a request can be filed, Ensure
+// moves the file to TokenPath+".refused" and files or resumes a request as it
+// would with no token. Any other error from Accept is returned and the file
+// stays. Only when the file holds none (or the rejected token has been moved
+// aside), and a request URL is known (from [Options.Override] or from
+// discovery at [Options.ServiceURL]), does Ensure file a request, call
+// [Options.Notify] once
 // with a [Notice] (the one message for the user: approve at a URL and check the
 // code), and poll until the person decides. On approval it returns a [Result]:
 // the key, and the name and role the provider granted.
@@ -63,8 +70,11 @@
 // row, in docs/STATES.md (machines 2 and 3); the tests are named after those
 // rows.
 //
-// A token on disk is returned without the lock, and nothing else is touched.
-// Otherwise the order is:
+// With Accept nil, a token on disk is returned without the lock, and nothing
+// else is touched. With Accept set, Accept is called first, still without the
+// lock. Nil, and any error other than ErrRejected, leave the file as it is.
+// ErrRejected continues with the order below, and the file is moved aside
+// only under the lock, after a request URL is known. The order is:
 //
 //  1. When the request URL must come from discovery (no Override) and there is
 //     no pending file, discovery runs first, without the lock: a service
@@ -75,10 +85,13 @@
 //     with Wait false, until the background poll ends. So two processes never
 //     file two requests or poll one request at once.
 //  3. Under the lock it removes the temporary files an interrupted write of
-//     the token or pending file left, reads the token file again (a token
-//     another holder stored is returned, and a pending file left beside it by
-//     a crash is removed), then resumes the request in the pending file or
-//     files a new one. A pending file that appeared since step 1 is resumed
+//     the token or pending file left, reads the token file again. When this
+//     call is replacing a token Accept rejected and the file still holds that
+//     token, it renames it to TokenPath+".refused" before anything is filed.
+//     Otherwise a token another holder stored is returned, and a pending file
+//     left beside it by a crash is removed. Then it resumes the request in
+//     the pending file or files a new one. A pending file that appeared since
+//     step 1 is resumed
 //     and the discovered URL is not used; one of another ServiceURL or
 //     Override is removed and the discovered URL is used.
 //

@@ -104,3 +104,20 @@ What changes for a user of the module:
   one it generates from the SHA-256 of the exact body.
 - The request contract is unchanged.
 - Tag `v0.2.0`.
+
+## 2026-12-08 — v0.2.1
+
+What changes for a user of the module:
+
+- `request.Options.Accept` is optional. Nil keeps today's rule: a token already in the file is returned, and
+  `Ensure` takes no lock, sends nothing and writes nothing (STATES T-1).
+- When `Accept` is set and the file holds a token, `Ensure` calls it with that token. Nil returns the token
+  the same way (T-31). An error that is `request.ErrRejected` means the service refused the bearer: once a
+  request can be filed, the lock holder renames the file to the same path plus `.refused` and `Ensure` files
+  or resumes a request (T-32). The `Result` of the call that then holds the new key has `Replaced` set. Any
+  other error is returned and the file stays (T-33), so a service that cannot be reached does not discard a
+  token. `ErrNoProvider` and a URL the transport rule refuses also leave the file where it is.
+- `request.ProbeBearer` is the check for a route that answers 401 for an unknown bearer and 2xx or 403 for a
+  recognized one. It does not follow redirects. A transport failure or any other status does not wrap
+  `ErrRejected`.
+- Tag `v0.2.1`.

@@ -55,6 +55,11 @@ var (
 	// once the lock is free, the request it reported has ended in that other
 	// process without a token here.
 	ErrBusy = errors.New("key request: another process is handling a key request for this token; try again shortly")
+	// ErrRejected means the service refused the bearer (HTTP 401). [Options.Accept]
+	// returns it when the token in the file must be replaced. [ProbeBearer]
+	// returns it for a 401. Any other failure from ProbeBearer does not wrap it,
+	// so a service that cannot be reached does not discard a token.
+	ErrRejected = errors.New("key request: the service rejected the token")
 )
 
 // errUnsupported is returned where a request would be filed or resumed on a
@@ -86,6 +91,7 @@ const (
 	maxPollSecret = 1024
 	pendingExt    = ".pending"
 	lockExt       = ".lock"
+	refusedExt    = ".refused"
 	discoveryURI  = "/v1/key-request"
 )
 
@@ -189,6 +195,26 @@ type Options struct {
 	// waits for a person or for another process: only the time limits of its
 	// network calls bound it.
 	Wait bool
+	// Accept, when set, is called with the trimmed token the file holds,
+	// before Ensure returns that token. It runs without the lock.
+	//
+	// Nil means the service accepts the token: Ensure returns it, takes no
+	// lock, makes no request and writes nothing. An error for which
+	// errors.Is(err, ErrRejected) means the service refused the bearer.
+	// Ensure then confirms a request can be filed, by the same rules as a
+	// missing token, including discovery. If it cannot, that error is
+	// returned and the file stays. If it can, the lock holder renames the
+	// file to TokenPath+".refused" (a file already there is removed first)
+	// and Ensure files or resumes a request as it would with no token. The
+	// Result of the call that then holds the new key has Replaced set.
+	//
+	// Any other error is returned as it is and the file stays. A service
+	// that cannot be reached must not discard a token that might still be
+	// good.
+	//
+	// Nil Accept keeps the rule that a token on disk is returned with no
+	// network and no file touched.
+	Accept func(ctx context.Context, token string) error
 }
 
 // Result is what [Ensure] returns: the token, and the name and role the
@@ -202,10 +228,16 @@ type Options struct {
 // wrote the token file while the request was polled), Name and Role are "". A
 // caller that joined a flow running in this process gets the Result of that
 // flow.
+//
+// Replaced is set only on the Result of the call that moved a rejected token
+// aside and then returned a key. It is false when the token was already on
+// disk and accepted, and on the *ErrPending a Wait false call returns before
+// the key is stored.
 type Result struct {
-	Token string
-	Name  string
-	Role  string
+	Token    string
+	Name     string
+	Role     string
+	Replaced bool
 }
 
 // Notice is what the user is told when a request is filed or resumed. Every
@@ -304,6 +336,10 @@ func (e *ErrPending) Err() error {
 // PendingPath returns TokenPath + ".pending".
 func PendingPath(tokenPath string) string { return tokenPath + pendingExt }
 
+// RefusedPath returns TokenPath + ".refused", where [Ensure] moves a token
+// [Options.Accept] reported as [ErrRejected].
+func RefusedPath(tokenPath string) string { return tokenPath + refusedExt }
+
 // pendingFile is the content of the pending file.
 type pendingFile struct {
 	RequestID  string    `json:"request_id"`
@@ -331,6 +367,20 @@ func readToken(path string) (string, error) {
 		return "", fmt.Errorf("key request: cannot read the token file: %w", err)
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+// moveRejected renames path to path+".refused". A file already at the
+// destination is removed first. The caller holds the lock and has confirmed a
+// request can be filed.
+func moveRejected(path string) error {
+	dest := RefusedPath(path)
+	if err := os.Remove(dest); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("key request: cannot move the rejected token aside: %w", err)
+	}
+	if err := os.Rename(path, dest); err != nil {
+		return fmt.Errorf("key request: cannot move the rejected token aside: %w", err)
+	}
+	return nil
 }
 
 func (o Options) client() *http.Client {

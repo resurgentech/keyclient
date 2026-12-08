@@ -121,6 +121,7 @@ stateDiagram-v2
     T4: T4 open, unattended
     T5: T5 waiting for the lock
     T0 --> T2: Ensure
+    T1 --> T2: Accept reports ErrRejected, and a request can be filed
     T4 --> T2: Ensure
     T2 --> T3: filed, or resumed
     T2 --> T0: refused, or failed
@@ -138,7 +139,7 @@ it.
 
 | # | State | Event | Next | Side effects |
 |---|---|---|---|---|
-| T-1 | T1 | `Ensure` | T1 | Returns the token. No lock, no network, no file touched. |
+| T-1 | T1, Accept nil | `Ensure` | T1 | Returns the token. No lock, no network, no file touched. |
 | T-2 | T absent | `Ensure` with neither a service URL nor an override | same | `ErrNoProvider`. Nothing touched. |
 | T-3 | T absent | `Ensure` with a URL the transport rule refuses | same | Error. Nothing sent, nothing touched. |
 | T-4 | T0, T4, T6 | `Ensure`, lock free | T2 | Flow entry made. When there is no override and no P on disk, discovery runs first (T-7), before anything is created. Lock file created (0600; its directory 0700) if missing, never through a link. Lock taken. Temporary files of this token and of P are removed (T-25). |
@@ -168,18 +169,21 @@ it.
 | T-28 | T absent | the lock path is a link, not a regular file, not owned by the effective user, writable by group or others, cannot be opened, or the file system has no locks | same | Error that names the lock file. Nothing filed: a file system without locks fails closed. |
 | T-29 | T2, T3 | `Ensure` in the same process through another name for the same token file | T5 for it | A second flow entry, which waits on the lock like another process. |
 | T-30 | any | `Pending` (a status read, for example a tool's `key status` command) | same | Reads P without the lock and changes nothing, with every check of T-11 and T-13: no P gives nothing; P current gives its notice, marked resumed; P expired, foreign or unusable gives an error that tells which (`ErrPendingExpired`, `ErrPendingForeign`, `ErrPendingUnusable`, the last naming the file). It does not look at T, takes no lock, sends nothing, and never returns the poll secret. A holder of the lock does not block it. |
+| T-31 | T1, Accept set | Accept returns nil | T1 | Returns the token. No lock, no request, no file touched. Accept itself may have called the service. `Replaced` is false. |
+| T-32 | T1, Accept set | Accept returns an error that is `ErrRejected`, and a request can be filed | T0, then the absent-token flow | Discovery, when it is needed, runs while T is still present. A failure there, including `ErrNoProvider`, or a URL the transport rule refuses, or no service URL and no override, leaves T in place and files nothing. Otherwise the lock holder renames T to `TokenPath + ".refused"` (a file already there is removed first) and Ensure continues as T absent. An unusable P leaves both files in place. The `Result` that carries the new key has `Replaced` set. |
+| T-33 | T1, Accept set | Accept returns any other error | T1 | Returns that error. No lock, no request, no file touched. |
 
 Invariants:
 
 - **T-I1** Whoever polls a request holds the lock, from before it reads P until its poll loop has ended. So at
   most one process, and one goroutine in it, polls a given request or files for a given token.
-- **T-I2** P is created, replaced and removed, and T is written, only by the lock holder. (T-1 reads T without it; T-4's existence check of P before an early discovery, T-21, T-22 and T-30 read P without it, and only read.)
+- **T-I2** P is created, replaced and removed, and T is written, only by the lock holder. Moving a rejected T aside (T-32) is also only by the lock holder. (T-1 and T-31 read T without the lock; T-4's existence check of P before an early discovery, T-21, T-22 and T-30 read P without it, and only read. T-32's discovery, when it runs, also reads P without the lock.)
 - **T-I3** A request is filed only when, under the lock, T is absent and P is absent.
 - **T-I4** T is written only from an approved reply to the request in P, only while T is absent, atomically, with
   mode 0600.
 - **T-I5** `Ensure` returns a token with a nil error, or a non-nil error (`*ErrPending` included). Never an empty
   token with a nil error; `Ready` is true only when the token is on disk.
-- **T-I6** With T present, `Ensure` sends nothing and writes nothing.
+- **T-I6** With T present and Accept nil, `Ensure` sends nothing and writes nothing (T-1). With Accept set, `Ensure` calls Accept and then sends nothing else and writes nothing when Accept returns nil (T-31) or any error other than `ErrRejected` (T-33). When Accept returns `ErrRejected`, `Ensure` may run discovery while T is still present, and only the lock holder moves T aside, and only after a request can be filed (T-32).
 - **T-I7** The poll secret is in P only and the key in T only, both 0600; neither is in an error, a notice or a log.
 - **T-I8** Nothing from the provider is shown or stored before it has passed the contract's rules.
 - **T-I9** A call with `Wait` false never waits for a person or for another process: only network time

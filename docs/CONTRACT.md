@@ -320,5 +320,26 @@ request when the request settles (a final status, or the key stored) or expires.
 
 ### Defaults unchanged
 
-A tool that already has a token never makes a request. With no request URL (from discovery or an override), a
-missing token is the same error as before.
+With no `Accept` function, a tool that already has a token never makes a request: `Ensure` returns that token
+and does nothing else. With no request URL (from discovery or an override), a missing token is the same error
+as before.
+
+When `Accept` is set and the token file holds a token, `Ensure` calls it with that token before it does
+anything else.
+
+- `Accept` returns nil. The service accepts the token. `Ensure` returns it. No lock, no request, no file
+  touched. `Accept` itself may have called the service.
+- `Accept` returns an error that is `ErrRejected` (`errors.Is`). The service refused the bearer. `Ensure`
+  confirms a request can be filed, by the same rules as a missing token, including discovery when there is no
+  override and no pending file. If it cannot, that error is returned and the token file stays where it is. If
+  it can, the lock holder renames the token file to the same path plus `.refused` (a file already there is
+  removed first) and then files or resumes a request as if the token file were absent. The `Result` of the
+  call that stored the new key has `Replaced` set. A token that appears at the token path while that request
+  is open is still kept, and the received key is not stored over it, so the rejected token is off the path
+  before the request is filed.
+- Any other error. `Ensure` returns it and leaves the file untouched. A service that cannot be reached does
+  not discard a token that might still be good.
+
+`ProbeBearer` is the check for a service that refuses an unknown bearer with 401 and accepts a recognized
+bearer with 2xx or 403 (403 is the wrong role). It does not follow redirects. A transport failure or any other
+status is an error that does not wrap `ErrRejected`. The error text does not contain the token.
